@@ -11,11 +11,16 @@ Validate the model first. Make a copy and remove only the following properties.
 | field | title, false required/nullable/unique, minLength equal to zero |
 | enum option | label |
 | index | false unique |
+| collection | empty attributeSets/variantAxes |
+| attribute set | title |
+| attribute | title, false required/nullable, minLength equal to zero |
+| attribute option | label |
+| field | empty uniqueWith |
 
 Sort collections by name and the fields of each collection by name, in Unicode scalar order.
 Sort index declarations lexicographically by the sequence of logical field names.
 Preserve the order of the fields within each index. Sort enum options by value in Unicode
-scalar order. The presentation layer owns display ordering, so declaration order of collections,
+scalar order. Sort attribute sets by name and the attributes of each set by name. The presentation layer owns display ordering, so declaration order of collections,
 fields, indexes and options does not change the fingerprint. Keep all other arrays in order. Preserve every member of schema and default, including names like required,
 title and label. Sort **all** object keys recursively in Unicode scalar order (equivalently,
 lexicographic UTF-8 bytes). No Unicode normalization. Use compact JSON without spaces or a

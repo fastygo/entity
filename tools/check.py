@@ -19,6 +19,7 @@ import changeset
 import test_cabinets
 import test_concurrency
 import test_migrations
+import test_pim
 import test_portability
 from entity import (
     MODEL,
@@ -924,6 +925,12 @@ if __name__ == "__main__":
     models()
     cli_cases()
     semantics(args.interop)
+    test_pim.run(
+        args.interop,
+        reject,
+        ["sqlite", "postgres"] if args.postgres else ["sqlite"],
+        database,
+    )
     test_cabinets.bounds(args.interop, reject)
     test_cabinets.rule_contract(reject)
     test_portability.sqlite_storage(database, conflict)

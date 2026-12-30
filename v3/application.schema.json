@@ -24,8 +24,73 @@
         "versioned": {"type": "boolean"},
         "singleton": {"type": "boolean"},
         "fields": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/field"}},
-        "indexes": {"type": "array", "items": {"$ref": "#/$defs/index"}}
+        "indexes": {"type": "array", "items": {"$ref": "#/$defs/index"}},
+        "attributeSets": {"type": "array", "items": {"$ref": "#/$defs/attributeSet"}},
+        "attributeSetField": {"$ref": "#/$defs/name"},
+        "attributesField": {"$ref": "#/$defs/name"},
+        "variantAxes": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}}
       }
+    },
+    "attributeSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "attributes"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "title": {"type": "string", "minLength": 1},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/attribute"}}
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "required": ["name", "type"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "title": {"type": "string", "minLength": 1},
+        "type": {"enum": ["string", "text", "integer", "decimal", "money", "boolean", "date", "datetime", "timestamp", "enum"]},
+        "required": {"type": "boolean"},
+        "nullable": {"type": "boolean"},
+        "default": true
+      },
+      "allOf": [
+        {"not": {"required": ["required", "default"], "properties": {"required": {"const": true}}}},
+        {
+          "if": {"properties": {"type": {"enum": ["string", "text"]}}},
+          "then": {"properties": {
+            "format": {"enum": ["slug", "email", "url", "color", "markdown", "media", "file"]},
+            "minLength": {"type": "integer", "minimum": 0},
+            "maxLength": {"type": "integer", "minimum": 1}
+          }}
+        },
+        {
+          "if": {"properties": {"type": {"const": "decimal"}}},
+          "then": {"required": ["precision", "scale"], "properties": {
+            "precision": {"type": "integer", "minimum": 1, "maximum": 38},
+            "scale": {"type": "integer", "minimum": 0, "maximum": 38}
+          }}
+        },
+        {
+          "if": {"properties": {"type": {"enum": ["integer", "money"]}}},
+          "then": {"properties": {
+            "minimum": {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+            "maximum": {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991}
+          }}
+        },
+        {
+          "if": {"properties": {"type": {"const": "money"}}},
+          "then": {"required": ["currency"], "properties": {"currency": {"type": "string", "pattern": "^[A-Z]{3}$"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "enum"}}},
+          "then": {"required": ["options"], "properties": {
+            "options": {"type": "array", "minItems": 1, "items": {
+              "type": "object", "additionalProperties": false, "required": ["value"],
+              "properties": {"value": {"type": "string", "minLength": 1}, "label": {"type": "string"}}
+            }}
+          }}
+        }
+      ]
     },
     "index": {
       "type": "object",
@@ -44,10 +109,12 @@
         "name": {"$ref": "#/$defs/name"},
         "title": {"type": "string", "minLength": 1},
         "type": {"enum": ["string", "text", "integer", "decimal", "money", "boolean", "date", "datetime", "timestamp", "enum", "json", "belongsTo", "manyToMany"]},
-        "required": {"type": "boolean"}
+        "required": {"type": "boolean"},
+        "uniqueWith": {"type": "array", "maxItems": 31, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}}
       },
       "allOf": [
         {"not": {"required": ["required", "default"], "properties": {"required": {"const": true}}}},
+        {"if": {"properties": {"type": {"const": "manyToMany"}}}, "then": {"not": {"required": ["uniqueWith"]}}},
         {
           "if": {"properties": {"type": {"not": {"const": "manyToMany"}}}},
           "then": {"properties": {"nullable": {"type": "boolean"}, "unique": {"type": "boolean"}}}

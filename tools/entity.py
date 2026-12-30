@@ -190,6 +190,140 @@ def value(f, v):
     return v
 
 
+SCALAR_ATTRIBUTES = ("string", "text", "integer", "decimal", "money", "boolean", "date", "datetime", "timestamp", "enum")
+
+
+def attribute_sets(c):
+    """Attribute sets of a collection by name."""
+    return {s["name"]: s for s in c.get("attributeSets", [])}
+
+
+def unique_with(c):
+    """Ordered unique key [field, *uniqueWith] for every field declaring uniqueWith."""
+    for f in c["fields"]:
+        if f.get("uniqueWith"):
+            yield f, tuple([f["name"], *f["uniqueWith"]])
+
+
+def check_scalar(f, where):
+    """Semantic checks shared by fields and typed attributes."""
+    t = f["type"]
+    if "format" in f:
+        check(t in REGISTRY["formats"][f["format"]]["types"], "incompatible format")
+    if t == "enum":
+        options = {o["value"] for o in f["options"]}
+        check(
+            len(options) == len(f["options"]) and all("\0" not in x for x in options),
+            "duplicate or invalid enum option",
+        )
+    if "currency" in f:
+        check(re.fullmatch("[A-Z]{3}", f["currency"]), "invalid currency")
+    if t in ("integer", "money"):
+        check(f.get("minimum", -MAX) <= f.get("maximum", MAX), "inverted bounds")
+    if t == "decimal":
+        check(f["scale"] <= f["precision"], "scale exceeds precision")
+    if "maxLength" in f:
+        check(f.get("minLength", 0) <= f["maxLength"], "impossible length")
+    if "default" in f:
+        value(f, f["default"])
+
+
+def check_attributes(c, fields):
+    """Typed attributes, their sets, the binding fields and variant axes."""
+    sets = c.get("attributeSets", [])
+    if not sets:
+        check(
+            "attributeSetField" not in c and "attributesField" not in c,
+            f"attribute binding without attributeSets on {c['name']}",
+        )
+    else:
+        check("attributesField" in c, f"attributeSets require attributesField on {c['name']}")
+        holder = fields.get(c["attributesField"], {})
+        check(holder.get("type") == "json", f"attributesField must be a json field on {c['name']}")
+        if "attributeSetField" in c:
+            selector = fields.get(c["attributeSetField"], {})
+            check(
+                selector.get("type") in ("string", "enum"),
+                f"attributeSetField must be a string or enum field on {c['name']}",
+            )
+        else:
+            check(len(sets) == 1, f"several attributeSets require attributeSetField on {c['name']}")
+    names = set()
+    declared = {}
+    for s in sets:
+        check(s["name"] not in names, f"duplicate attribute set on {c['name']}: {s['name']}")
+        names.add(s["name"])
+        local = set()
+        for a in s["attributes"]:
+            reserve(set(), a["name"])
+            check(a["name"] not in local, f"duplicate attribute {a['name']} in {s['name']}")
+            local.add(a["name"])
+            check(a["type"] in SCALAR_ATTRIBUTES, "unsupported attribute type")
+            check_scalar(a, s["name"])
+            shape = canonical({k: v for k, v in a.items() if k not in ("title", "required", "default")})
+            check(
+                declared.setdefault(a["name"], shape) == shape,
+                f"attribute {a['name']} differs between sets on {c['name']}",
+            )
+    axes = c.get("variantAxes", [])
+    check(len(set(axes)) == len(axes), f"duplicate variant axis on {c['name']}")
+    for axis in axes:
+        if axis in fields:
+            check(
+                axis not in declared and fields[axis]["type"] not in ("json", "manyToMany"),
+                f"invalid variant axis {axis} on {c['name']}",
+            )
+        else:
+            check(axis in declared, f"unknown variant axis {axis} on {c['name']}")
+
+
+def attribute_values(c, data, mode):
+    """Check typed attribute values inside the json attributesField of one record."""
+    sets = attribute_sets(c)
+    if not sets:
+        return
+    holder = c["attributesField"]
+    if holder not in data:
+        values = None
+        if mode == "patch":
+            return
+    else:
+        values = data[holder]
+    if values is None:
+        values = {}
+        absent = True
+    else:
+        absent = False
+    check(type(values) is dict, f"expected attribute object: {holder}")
+    selector = c.get("attributeSetField")
+    chosen = None
+    if selector is None:
+        chosen = next(iter(sets.values()))
+    elif selector in data and data[selector] is not None:
+        chosen = sets.get(data[selector])
+        check(chosen is not None, f"unknown attribute set: {data[selector]}")
+    if chosen is not None:
+        known = {a["name"]: a for a in chosen["attributes"]}
+    else:
+        # Patch without the selector: accept any attribute declared by some set.
+        known = {a["name"]: a for s in sets.values() for a in s["attributes"]}
+    for key, v in values.items():
+        check(key in known, f"unknown attribute: {key}")
+        value(known[key], v)
+    if chosen is not None and mode != "patch":
+        for a in chosen["attributes"]:
+            if a["name"] not in values and "default" not in a:
+                check(not a.get("required"), f"missing attribute: {a['name']}")
+            elif a["name"] not in values and mode == "create":
+                values[a["name"]] = deepcopy_value(a["default"])
+
+
+def deepcopy_value(v):
+    from copy import deepcopy
+
+    return deepcopy(v)
+
+
 def validate(app):
     portable(app)
     MODEL.validate(app)
@@ -252,7 +386,22 @@ def validate(app):
                     raise ValueError(f"invalid schema for {c['name']}.{f['name']}: {e.message}") from e
             if "default" in f:
                 value(f, f["default"])
+        check_attributes(c, fields)
         indexed = {(f["name"],) for f in c["fields"] if f.get("unique")}
+        stored = {f.get("foreignKey", f["name"]): f for f in c["fields"]}
+        for f, keys in unique_with(c):
+            check(f["type"] not in ("manyToMany", "json"), "invalid uniqueWith field")
+            check(not f.get("unique"), f"uniqueWith on a unique field {c['name']}.{f['name']}")
+            check(keys not in indexed, f"duplicate index on {c['name']}: {keys}")
+            indexed.add(keys)
+            for key in f["uniqueWith"]:
+                target = fields.get(key, stored.get(key))
+                check(
+                    key != f["name"]
+                    and target is not None
+                    and target["type"] not in ("manyToMany", "json"),
+                    f"invalid uniqueWith field {key} on {c['name']}.{f['name']}",
+                )
         for idx in c.get("indexes", []):
             keys = tuple(idx["fields"])
             check(keys not in indexed, f"duplicate index on {c['name']}: {keys}")
@@ -317,6 +466,7 @@ def record(app, collection, data, mode):
             value(f, v)
         result[name] = v
     check(not pending, f"unknown or system fields: {list(pending)}")
+    attribute_values(c, result, mode)
     return data if mode == "read" else result
 
 
@@ -337,7 +487,26 @@ def normalized(app):
                 index.pop("unique", None)
         if "indexes" in c:
             c["indexes"].sort(key=lambda index: index["fields"])
+        for key in ("attributeSets", "variantAxes"):
+            if not c.get(key):
+                c.pop(key, None)
+        for s in c.get("attributeSets", []):
+            s.pop("title", None)
+            for a in s["attributes"]:
+                a.pop("title", None)
+                if "options" in a:
+                    a["options"].sort(key=lambda o: o["value"])
+                for key in ("required", "nullable", "minLength"):
+                    if not a.get(key):
+                        a.pop(key, None)
+                for option in a.get("options", []):
+                    option.pop("label", None)
+            s["attributes"].sort(key=lambda a: a["name"])
+        if "attributeSets" in c:
+            c["attributeSets"].sort(key=lambda s: s["name"])
         for f in c["fields"]:
+            if not f.get("uniqueWith"):
+                f.pop("uniqueWith", None)
             f.pop("title", None)
             if "options" in f:
                 f["options"].sort(key=lambda o: o["value"])
@@ -388,7 +557,11 @@ def indexes(c):
     if c.get("singleton"):
         name = "entity_idx_" + digest([table, [], True])[:24]
         yield name, f'CREATE UNIQUE INDEX "{name}" ON "{table}" ((1));'
-    for idx in c.get("indexes", []):
+    stored = {f.get("foreignKey", f["name"]): f["name"] for f in c["fields"]}
+    extra = [
+        {"fields": [stored.get(k, k) for k in keys], "unique": True} for _, keys in unique_with(c)
+    ]
+    for idx in [*c.get("indexes", []), *extra]:
         cols = [column(fields[k]) for k in idx["fields"]]
         unique = idx.get("unique", False)
         name = "entity_idx_" + digest([table, cols, unique])[:24]

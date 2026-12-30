@@ -26,6 +26,20 @@ for (const collection of app.collections) {
   for (const key of ["timestamps", "versioned", "singleton"])
     if (collection[key] === false) delete collection[key];
   if (!collection.indexes?.length) delete collection.indexes;
+  for (const key of ["attributeSets", "variantAxes"])
+    if (!collection[key]?.length) delete collection[key];
+  for (const set of collection.attributeSets ?? []) {
+    delete set.title;
+    for (const attribute of set.attributes) {
+      delete attribute.title;
+      for (const key of ["required", "nullable"]) if (attribute[key] === false) delete attribute[key];
+      if (attribute.minLength === 0) delete attribute.minLength;
+      attribute.options?.sort((a: any, b: any) => Buffer.compare(Buffer.from(a.value), Buffer.from(b.value)));
+      for (const option of attribute.options ?? []) delete option.label;
+    }
+    set.attributes.sort(byName);
+  }
+  collection.attributeSets?.sort(byName);
   for (const index of collection.indexes ?? []) if (index.unique === false) delete index.unique;
   collection.indexes?.sort((a: any, b: any) =>
     Buffer.compare(Buffer.from(a.fields.join(",")), Buffer.from(b.fields.join(","))),
@@ -34,6 +48,7 @@ for (const collection of app.collections) {
     field.options?.sort((a: any, b: any) => Buffer.compare(Buffer.from(a.value), Buffer.from(b.value)));
     delete field.title;
     for (const key of ["required", "nullable", "unique"]) if (field[key] === false) delete field[key];
+    if (!field.uniqueWith?.length) delete field.uniqueWith;
     if (field.minLength === 0) delete field.minLength;
     for (const option of field.options ?? []) delete option.label;
   }

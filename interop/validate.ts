@@ -1,3 +1,4 @@
+import { canonicalJson as canonical } from "./canonical.ts";
 import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
@@ -82,6 +83,56 @@ function checkDefault(f: any, v: any) {
   }
 }
 
+const scalarAttributes = ["string", "text", "integer", "decimal", "money", "boolean", "date", "datetime", "timestamp", "enum"];
+
+function checkScalar(f: any) {
+  if (f.format) requireValid(registry.formats[f.format].types.includes(f.type));
+  if (f.options) {
+    const values = f.options.map((o: any) => o.value);
+    requireValid(new Set(values).size === values.length && values.every((v: string) => !v.includes("\0")));
+  }
+  if (f.scale !== undefined) requireValid(f.scale <= f.precision);
+  if (f.maxLength) requireValid((f.minLength ?? 0) <= f.maxLength);
+  requireValid((f.minimum ?? -Infinity) <= (f.maximum ?? Infinity));
+  if ("default" in f) checkDefault(f, f.default);
+}
+
+function checkAttributes(c: any, fields: Map<string, any>) {
+  const sets: any[] = c.attributeSets ?? [];
+  if (!sets.length) requireValid(!("attributeSetField" in c) && !("attributesField" in c));
+  else {
+    requireValid(fields.get(c.attributesField)?.type === "json");
+    if ("attributeSetField" in c)
+      requireValid(["string", "enum"].includes(fields.get(c.attributeSetField)?.type));
+    else requireValid(sets.length === 1);
+  }
+  const names = new Set<string>();
+  const declared = new Map<string, string>();
+  for (const s of sets) {
+    requireValid(!names.has(s.name));
+    names.add(s.name);
+    const local = new Set<string>();
+    for (const a of s.attributes) {
+      reserve(new Set(), a.name);
+      requireValid(!local.has(a.name) && scalarAttributes.includes(a.type));
+      local.add(a.name);
+      checkScalar(a);
+      const shape = canonical(Object.fromEntries(
+        Object.entries(a).filter(([k]) => !["title", "required", "default"].includes(k)),
+      ));
+      if (!declared.has(a.name)) declared.set(a.name, shape);
+      requireValid(declared.get(a.name) === shape);
+    }
+  }
+  const axes: string[] = c.variantAxes ?? [];
+  requireValid(new Set(axes).size === axes.length);
+  for (const axis of axes) {
+    if (fields.has(axis))
+      requireValid(!declared.has(axis) && !["json", "manyToMany"].includes(fields.get(axis).type));
+    else requireValid(declared.has(axis));
+  }
+}
+
 export function validate(app: any) {
   requireValid(shape(app));
   const reserved = ["constructor", "prototype"];
@@ -123,6 +174,16 @@ export function validate(app: any) {
         requireValid(f.type !== "json");
         indices.add(f.name);
       }
+      if (f.uniqueWith?.length) {
+        requireValid(!["json", "manyToMany"].includes(f.type) && !f.unique);
+        const key = [f.name, ...f.uniqueWith].join(",");
+        requireValid(!indices.has(key));
+        indices.add(key);
+        for (const name of f.uniqueWith) {
+          const target = fields.get(name) ?? c.fields.find((o: any) => o.foreignKey === name);
+          requireValid(name !== f.name && target && !["json", "manyToMany"].includes(target.type));
+        }
+      }
       requireValid((f.minimum ?? -Infinity) <= (f.maximum ?? Infinity));
       if (f.schema) {
         requireValid(ajv.validateSchema(f.schema));
@@ -131,6 +192,7 @@ export function validate(app: any) {
         if ("default" in f) checkDefault({ ...f, schema }, f.default);
       } else if ("default" in f) checkDefault(f, f.default);
     }
+    checkAttributes(c, fields);
     for (const idx of c.indexes ?? []) {
       const key = idx.fields.join(",");
       requireValid(!indices.has(key));

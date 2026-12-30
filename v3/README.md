@@ -20,7 +20,7 @@ Compose modules first, then validate the complete model. No builder or service i
 }
 ```
 
-[CMS](../examples/v3/cms.json) · [CRM and PIM](../examples/v3/crm-pim.json) · [Reference cabinets](../examples/v3/cabinets/) ·
+[CMS](../examples/v3/cms.json) · [CRM and PIM](../examples/v3/crm-pim.json) · [Reference cabinets](../examples/v3/cabinets/) · [Additive keys](../examples/v3/pim/) ·
 [Type registry](field-types.json) · [ChangeSet](changeset.md) · [Conformance](../interop/README.md)
 
 ## JSON boundary
@@ -151,6 +151,93 @@ calendar values, exact decimals, lengths and nested documents before writing.
   over canonical JSON `[sqlTable, [sqlColumns...], uniqueBoolean]`. For singleton use an empty
   column list and true. Moving unrelated declarations preserves physical names.
 - Enable foreign_keys on every SQLite connection. PostgreSQL requires standard_conforming_strings=on.
+
+## Composite uniqueness, typed attributes and variant axes
+
+Three optional keys were added to `urn:smarty-cab:entity:3` additively. They are domain agnostic:
+a product catalog, a fleet register or a schedule use the same keys. Documents that do not use
+them keep their canonical bytes and fingerprint. An empty `uniqueWith`, `attributeSets` or
+`variantAxes` means the same as the absent key and is removed before hashing.
+[Frozen fingerprints](conformance/frozen-fingerprints.json) pin the existing examples.
+The [product catalog](../examples/v3/pim/catalog.entity.json) and the
+[fleet park](../examples/v3/pim/fleet.entity.json) are the reference models.
+
+### `uniqueWith`
+
+`unique: true` on a field keeps its meaning: the field alone is unique. `uniqueWith` lists other
+fields of the same collection. The ordered key `[field, ...uniqueWith]` is unique.
+
+```json
+{"name": "sku", "type": "string", "required": true, "uniqueWith": ["tenant"]}
+```
+
+Here `sku` is unique within each `tenant`. Rules:
+
+- Every listed name is a field of the same collection, or the `foreignKey` of a `belongsTo`
+  field, as for indexes. The field itself, JSON and manyToMany fields are rejected.
+- The declaring field is not JSON or manyToMany, and does not also set `unique: true`.
+- The ordered key must not repeat another index or `uniqueWith` key, regardless of uniqueness.
+- The order is semantic and stays in the fingerprint.
+- The reference DDL emits a unique index named like an explicit unique index over the same
+  columns. NULLs follow the database rule: rows with a NULL in the key do not conflict.
+
+### `attributeSets`, `attributeSetField` and `attributesField`
+
+`attributeSets` on a collection declares named sets of typed attributes. Attribute values live
+in one `json` field named by `attributesField`, as an object keyed by attribute name.
+`attributeSetField` names a `string` or `enum` field whose value selects the set of a record.
+With exactly one set, `attributeSetField` may be omitted.
+
+```json
+{
+  "name": "products",
+  "idStrategy": "ulid",
+  "fields": [
+    {"name": "family", "type": "string", "required": true},
+    {"name": "attributes", "type": "json"}
+  ],
+  "attributeSets": [{
+    "name": "apparel",
+    "attributes": [
+      {"name": "color", "type": "enum", "required": true, "options": [{"value": "red"}]},
+      {"name": "size", "type": "string", "required": true}
+    ]
+  }],
+  "attributeSetField": "family",
+  "attributesField": "attributes"
+}
+```
+
+An attribute has `name`, `type`, and the scalar constraints of a field of that type: `format`,
+length and numeric bounds, `precision` and `scale`, `options`, `currency` for money, `nullable`,
+`default` and `required`. Attribute types are string, text, integer, decimal, money, boolean,
+date, datetime, timestamp and enum. Relations and JSON are not attribute types.
+`required: true` with a `default` is rejected, as for fields.
+
+- Set names are unique in the collection. Attribute names are unique in a set.
+- An attribute name declared in several sets has the same type and constraints in each of them.
+- `attributesField` is required with `attributeSets` and is a `json` field. Several sets require
+  `attributeSetField`. Binding keys without `attributeSets` are rejected.
+- Sets and attributes are sorted by name for the fingerprint. `title` and option labels are
+  presentation, as for fields.
+
+Record checks (`record`) apply to create, patch and read. The attribute object rejects unknown
+attributes of the selected set and values that violate the attribute type or constraints.
+Create and read reject a missing required attribute without a default. Create fills attribute
+defaults. A patch checks the supplied values; when it does not carry the selector, a value is
+checked against the attribute of that name in any set. Completeness after a patch is checked
+on the merged row by the caller. A null attribute object is checked as an empty object.
+
+### `variantAxes`
+
+`variantAxes` on a collection is an ordered list of axes that distinguish variants of a record,
+for example size and color. Each axis names a field of the collection, or an attribute declared
+in at least one attribute set of that collection. JSON and manyToMany fields are rejected, as is
+a name that is both a field and an attribute. Axes do not add uniqueness by themselves; declare
+`uniqueWith` or a unique index when variants must not repeat a combination.
+
+The fingerprint sorts attribute sets and attributes by name and keeps the order of `uniqueWith`
+and `variantAxes`. Consumers that fingerprint models must apply the same removals for empty keys.
 
 ## Generated read contracts
 
