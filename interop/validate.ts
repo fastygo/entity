@@ -181,7 +181,7 @@ export function validate(app: any) {
         indices.add(key);
         for (const name of f.uniqueWith) {
           const target = fields.get(name) ?? c.fields.find((o: any) => o.foreignKey === name);
-          requireValid(name !== f.name && target && !["json", "manyToMany"].includes(target.type));
+          requireValid(name !== f.name && target && target !== f && !["json", "manyToMany"].includes(target.type));
         }
       }
       requireValid((f.minimum ?? -Infinity) <= (f.maximum ?? Infinity));

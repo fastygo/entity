@@ -289,11 +289,9 @@ def attribute_values(c, data, mode):
             return
     else:
         values = data[holder]
-    if values is None:
+    absent = values is None
+    if absent:
         values = {}
-        absent = True
-    else:
-        absent = False
     check(type(values) is dict, f"expected attribute object: {holder}")
     selector = c.get("attributeSetField")
     chosen = None
@@ -302,6 +300,8 @@ def attribute_values(c, data, mode):
     elif selector in data and data[selector] is not None:
         chosen = sets.get(data[selector])
         check(chosen is not None, f"unknown attribute set: {data[selector]}")
+    elif mode == "create":
+        raise ValueError("attribute set must be selected")
     if chosen is not None:
         known = {a["name"]: a for a in chosen["attributes"]}
     else:
@@ -311,11 +311,16 @@ def attribute_values(c, data, mode):
         check(key in known, f"unknown attribute: {key}")
         value(known[key], v)
     if chosen is not None and mode != "patch":
+        copied = absent
         for a in chosen["attributes"]:
             if a["name"] not in values and "default" not in a:
                 check(not a.get("required"), f"missing attribute: {a['name']}")
             elif a["name"] not in values and mode == "create":
+                if not copied:
+                    values = dict(values)
+                    copied = True
                 values[a["name"]] = deepcopy_value(a["default"])
+                data[holder] = values
 
 
 def deepcopy_value(v):
@@ -399,6 +404,7 @@ def validate(app):
                 check(
                     key != f["name"]
                     and target is not None
+                    and target is not f
                     and target["type"] not in ("manyToMany", "json"),
                     f"invalid uniqueWith field {key} on {c['name']}.{f['name']}",
                 )
@@ -429,6 +435,10 @@ def record(app, collection, data, mode):
 
     pending = dict(data)
     result = {}
+    if mode == "create" and c.get("attributeSets") and "attributeSetField" in c:
+        selector = next(f for f in c["fields"] if f["name"] == c["attributeSetField"])
+        selected = data.get(selector["name"], selector.get("default"))
+        check(selected is not None, "attribute set must be selected")
     if mode == "read":
         identifier(collection, pending.pop("id", None))
         if c.get("versioned"):

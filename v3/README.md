@@ -175,11 +175,16 @@ Here `sku` is unique within each `tenant`. Rules:
 
 - Every listed name is a field of the same collection, or the `foreignKey` of a `belongsTo`
   field, as for indexes. The field itself, JSON and manyToMany fields are rejected.
+  A reference by the declaring belongsTo field's own foreignKey is a reference to the
+  same field and is rejected too. Another field may refer to that foreignKey.
 - The declaring field is not JSON or manyToMany, and does not also set `unique: true`.
 - The ordered key must not repeat another index or `uniqueWith` key, regardless of uniqueness.
 - The order is semantic and stays in the fingerprint.
 - The reference DDL emits a unique index named like an explicit unique index over the same
   columns. NULLs follow the database rule: rows with a NULL in the key do not conflict.
+  Only NULL skips the uniqueness check. An empty string "" is a value: two rows whose keys
+  have no NULL components and contain the same values conflict, including when a component
+  is "". This applies to SQLite and PostgreSQL and to every component of the key.
 
 ### `attributeSets`, `attributeSetField` and `attributesField`
 
@@ -227,6 +232,16 @@ Create and read reject a missing required attribute without a default. Create fi
 defaults. A patch checks the supplied values; when it does not carry the selector, a value is
 checked against the attribute of that name in any set. Completeness after a patch is checked
 on the merged row by the caller. A null attribute object is checked as an empty object.
+
+- On create, if the collection declares attributeSetField, the selector must have a value.
+  The value may come from the selector's own default. If the selector is absent or null,
+  create fails with "attribute set must be selected". A patch without the selector keeps
+  its previous behavior.
+- On create, defaults of the selected set are written to the resulting record without
+  replacing supplied values. If the attribute object is absent or null and the selected set
+  declares defaults, create puts a new object containing those defaults into attributesField.
+  If the selected set declares no defaults, null remains null. Patch and read do not fill
+  attribute defaults.
 
 ### `variantAxes`
 
