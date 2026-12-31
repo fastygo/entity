@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,29 +34,24 @@ func main() {
 	if err != nil {
 		os.Exit(2)
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var input any
-	if err := dec.Decode(&input); err != nil {
+	parsed, err := entity.ParsePortableJSON(raw)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if _, err := dec.Token(); err != io.EOF {
-		fmt.Fprintln(os.Stderr, "trailing data")
-		os.Exit(1)
-	}
-	data, ok := input.(map[string]any)
+	data, ok := parsed.(map[string]any)
 	if !ok {
 		fmt.Fprintln(os.Stderr, "record must be an object")
 		os.Exit(1)
 	}
-	if err := model.ValidateRecord(name, data, mode == "patch"); err != nil {
+	out, err := model.ValidateRecordMode(name, data, entity.RecordMode(mode))
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(data); err != nil {
+	if err := enc.Encode(out); err != nil {
 		os.Exit(2)
 	}
 }
