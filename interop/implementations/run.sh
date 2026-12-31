@@ -80,7 +80,13 @@ if [ "$kind" != server ]; then
   python3 "$root/tools/entity.py" --sql "$engine" "$root/$model" > reference.sql
   "$site" entity:ddl "$engine" > implementation.sql
   # Ignore trailing blank lines only.
-  python3 -c 'import sys; [open(f, "w").write(open(f).read().rstrip() + "\n") for f in sys.argv[1:]]' reference.sql implementation.sql
+  python3 - reference.sql implementation.sql <<'PY'
+import sys
+from pathlib import Path
+for name in sys.argv[1:]:
+    path = Path(name)
+    path.write_text(path.read_text().rstrip() + "\n")
+PY
   if diff -u reference.sql implementation.sql; then
     echo "DDL $engine: identical"
   else
