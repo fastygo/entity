@@ -1,5 +1,7 @@
 # Entity
 
+Forked from smarty-cab/entity on 2027-01-01; development continues here.
+
 Entity is an open specification for application data. A JSON document defines collections,
 fields, relationships and storage invariants. Implement it in your own language using the
 specification and fixtures. No SmartyCab account, runtime or schema service is required.
@@ -50,8 +52,9 @@ when transferring from Rust to Go. See the [report and adapter](interop/starters
 ## SmartyCab Entity v1
 
 The original application schema is a standalone JSON Schema Draft 2020-12 document.
-For editor completion use [the raw schema](https://raw.githubusercontent.com/smarty-cab/entity/main/v1/application.schema.json)
-as the root $schema value. For reproducible downloads replace main with a commit SHA in the
+For editor completion use [the raw schema](https://raw.githubusercontent.com/fastygo/entity/main/v1/application.schema.json).
+Use `https://raw.githubusercontent.com/smarty-cab/entity/main/v1/application.schema.json`
+as the root $schema value; this legacy identifier remains unchanged. For reproducible downloads replace main with a commit SHA in the
 download URL. Save a local copy for offline use.
 
 <a id="&#1089;&#1090;&#1088;&#1091;&#1082;&#1090;&#1091;&#1088;&#1072;"></a>
