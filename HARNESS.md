@@ -47,3 +47,26 @@ two companies can both have the same contact email.
 
 Use [the exchange protocol](interop/README.md) to plug in another language. An implementation
 can consume the JSON vectors directly without installing the Python reference tools.
+
+## Implementation conformance
+
+[Implementation conformance](.github/workflows/implementations.yml) runs the Python harness
+against [fastygo/server](https://github.com/fastygo/server), [fastygo/laravel-starter](https://github.com/fastygo/laravel-starter)
+and [fastyrusty/starter](https://github.com/fastyrusty/starter). It runs on push, pull request,
+manual dispatch and a daily schedule. Each implementation is checked out at its `main` HEAD, and
+the job log records that commit.
+
+The implementations ship no adapter for the exchange protocol. [interop/implementations](interop/implementations)
+therefore builds a `--model-adapter` inside a temporary copy of the checkout. The adapter calls the
+implementation's own model loader, portable JSON parser and record validator. It does not reimplement
+Entity rules. The job then runs `python3 tools/check.py --model-adapter`. The starters have no
+read-mode validator. For `read`, the adapter checks `id`, `version` and timestamps with the
+implementation's ID and scalar validators, requires every field, and then calls the create validator.
+
+Each implementation runs on SQLite and PostgreSQL. With `--postgres`, the harness storage checks use
+PostgreSQL. For the starters, the job also compares `entity:fingerprint` and `entity:ddl` with
+`tools/entity.py`, then runs `migrate` and `entity:bind` on that engine. Python stays the reference checker.
+
+```sh
+bash interop/implementations/run.sh laravel-starter /path/to/laravel-starter sqlite
+```

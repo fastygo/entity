@@ -1,0 +1,83 @@
+name: Implementation conformance
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: read
+jobs:
+  implementation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - implementation: server
+            repository: fastygo/server
+            engine: sqlite
+          - implementation: server
+            repository: fastygo/server
+            engine: postgres
+          - implementation: laravel-starter
+            repository: fastygo/laravel-starter
+            engine: sqlite
+          - implementation: laravel-starter
+            repository: fastygo/laravel-starter
+            engine: postgres
+          - implementation: rust-starter
+            repository: fastyrusty/starter
+            engine: sqlite
+          - implementation: rust-starter
+            repository: fastyrusty/starter
+            engine: postgres
+    name: ${{ matrix.repository }} (${{ matrix.engine }})
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: entity_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d entity_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ENTITY_TEST_DSN: postgresql://postgres:test@localhost:5432/entity_test
+      ENTITY_IMPL_DSN: postgres://postgres:test@localhost:5432/entity_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: main
+          path: implementation
+          persist-credentials: false
+      - name: Record pinned implementation commit
+        run: |
+          sha=$(git -C implementation rev-parse HEAD)
+          echo "${{ matrix.repository }} main HEAD: $sha"
+          echo "${{ matrix.repository }}@$sha (${{ matrix.engine }})" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        if: matrix.implementation != 'rust-starter'
+        with:
+          go-version-file: implementation/go.mod
+          cache-dependency-path: implementation/go.sum
+      - uses: dtolnay/rust-toolchain@1.100.1
+        if: matrix.implementation == 'rust-starter'
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.implementation == 'rust-starter'
+        with:
+          workspaces: implementation
+      - run: sha256sum -c SHA256SUMS
+      - run: python3 -m pip install 'jsonschema>=4.22,<5' 'psycopg[binary]>=3.1,<4>'
+      - name: Python conformance against the implementation
+        run: bash interop/implementations/run.sh ${{ matrix.implementation }} implementation ${{ matrix.engine }}
