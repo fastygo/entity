@@ -78,6 +78,6 @@ jobs:
         with:
           workspaces: implementation
       - run: sha256sum -c SHA256SUMS
-      - run: python3 -m pip install 'jsonschema>=4.22,<5' 'psycopg[binary]>=3.1,<4>'
+      - run: python3 -m pip install 'jsonschema>=4.22,<5' 'psycopg[binary]>=3.1,<4'
       - name: Python conformance against the implementation
         run: bash interop/implementations/run.sh ${{ matrix.implementation }} implementation ${{ matrix.engine }}
