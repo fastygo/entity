@@ -47,7 +47,7 @@ Build in the two checkouts at the revisions above. In Rust run
 In Go run `go build -o site .`. From this repository run the following as an unprivileged user.
 
 ```sh
-python3 -m pip install 'httpx==0.28.1' 'psycopg[binary]>=3.1,<4'
+python3 -m pip install 'httpx==0.29.0' 'psycopg[binary]>=3.1,<4'
 python3 interop/starter_exchange.py --rust /path/to/rust/target/debug/site --go /path/to/go/site --postgres
 ```
 

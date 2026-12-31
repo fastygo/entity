@@ -1,17 +1,17 @@
 # Entity v2
 
-Снимок из [smarty-cab/workspace, 3af5658](https://github.com/smarty-cab/workspace/tree/3af565858f691151285880730656c4fef08b9a16).
-Файл `.project/contracts/entity-2.schema.json` перенесён побайтно.
-Примеры из `examples/entity-2` и векторы из `test/fixtures` находятся в [conformance](conformance).
-Идентификатор остаётся `urn:smarty-cab:entity:2`. Открытие документа не переводит его на v3.
+Snapshot from [smarty-cab/workspace, 3af5658](https://github.com/smarty-cab/workspace/tree/3af565858f691151285880730656c4fef08b9a16).
+The file `.project/contracts/entity-2.schema.json` was transferred byte for byte.
+Examples from `examples/entity-2` and vectors from `test/fixtures` are in [conformance](conformance).
+The identifier remains `urn:smarty-cab:entity:2`. Opening a document does not convert it to v3.
 
-Действуют [ограничения v1](../README.md#структура) и четыре дополнительных типа.
-Календарная дата записывается как YYYY-MM-DD, местное время как YYYY-MM-DDTHH:MM без зоны.
-Boolean в JSON имеет значения true и false, в SQLite 1 и 0. Enum хранит строку value из options.
-В [примерах значений](conformance/entity2-values.json) тройка означает вход, значение SQLite и выход.
+The [v1 restrictions](../README.md#structure) and four additional types apply.
+A calendar date is written as YYYY-MM-DD, and local time as YYYY-MM-DDTHH:MM without a time zone.
+Boolean values are true and false in JSON, and 1 and 0 in SQLite. Enum stores the value field from options.
+In the [value examples](conformance/entity2-values.json), each triple represents the input, the SQLite value, and the output.
 
-Для отпечатка рекурсивно отсортируйте ключи объекта как в JS, опустите свойства required со значением false,
-сохраните порядок массивов. Алгоритм 2 перед этим убирает верхнее поле $schema, если оно равно ожидаемому
-URI версии. Алгоритм 1 сохраняет его. Вычислите SHA-256 от UTF-8 компактного JSON в представлении JSON.stringify.
-Новые привязки имеют вид `2:<hex>`. Совместимость со старыми привязками проверяется по
-[векторам](conformance/fingerprint-entity2.json), включая ранние привязки v2 с явно заданной схемой.
+To compute the fingerprint, recursively sort object keys as in JS, omit required properties whose value is false,
+and preserve array order. Algorithm 2 first removes the top-level $schema field if it equals the expected
+version URI. Algorithm 1 preserves it. Compute SHA-256 over the UTF-8 bytes of compact JSON as produced by JSON.stringify.
+New bindings have the form `2:<hex>`. Check compatibility with older bindings using the
+[vectors](conformance/fingerprint-entity2.json), including early v2 bindings with an explicit schema.

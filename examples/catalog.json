@@ -6,18 +6,18 @@
   "collections": [
     {
       "name": "categories",
-      "title": "Категории",
+      "title": "Categories",
       "fields": [
-        { "name": "title", "title": "Название", "type": "string", "required": true }
+        { "name": "title", "title": "Title", "type": "string", "required": true }
       ]
     },
     {
       "name": "products",
-      "title": "Товары",
+      "title": "Products",
       "fields": [
-        { "name": "title", "title": "Название", "type": "string", "required": true },
-        { "name": "price", "title": "Цена", "type": "decimal", "precision": 12, "scale": 2, "required": true },
-        { "name": "category", "title": "Категория", "type": "belongsTo", "target": "categories", "foreignKey": "categoryId", "required": true }
+        { "name": "title", "title": "Title", "type": "string", "required": true },
+        { "name": "price", "title": "Price", "type": "decimal", "precision": 12, "scale": 2, "required": true },
+        { "name": "category", "title": "Category", "type": "belongsTo", "target": "categories", "foreignKey": "categoryId", "required": true }
       ]
     }
   ]

@@ -57,7 +57,6 @@ Use `https://raw.githubusercontent.com/smarty-cab/entity/main/v1/application.sch
 as the root $schema value; this legacy identifier remains unchanged. For reproducible downloads replace main with a commit SHA in the
 download URL. Save a local copy for offline use.
 
-<a id="&#1089;&#1090;&#1088;&#1091;&#1082;&#1090;&#1091;&#1088;&#1072;"></a>
 ### Structure
 
 Version 1 describes a single main SQLite data source. The runtime supplies the database path.

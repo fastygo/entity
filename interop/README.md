@@ -1,7 +1,7 @@
 # Independent conformance
 
 Run from the repository root with Python 3.10+ and jsonschema 4.22+. The full test also
-uses Go 1.27.5 (encoding/json/v2), Rust 1.100.1 with Cargo, Node 24.22.3 and PostgreSQL.
+uses Go 1.27.5 (encoding/json/v2), Rust 1.100.1 with Cargo, Node 24.24.0 and PostgreSQL.
 Cargo reads the checked-in lock file. A populated cache permits offline builds.
 
 ```sh
